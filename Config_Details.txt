@@ -1,0 +1,16 @@
+Login Details
+=============
+abc@gmail.com
+mobile
+
+API URL
+=======
+https://occasions.samarpya.tech/docs
+
+
+DB Details
+===================
+ssh -N -L 14330:127.0.0.1:1433 root@187.52.118.149
+
+127.0.0.1,14330
+sa/M0_tre_141

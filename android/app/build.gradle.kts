@@ -17,8 +17,7 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Default emulator loopback to FastAPI on host machine
-        buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8000/\"")
+        buildConfigField("String", "BASE_URL", "\"https://occasions.samarpya.tech/\"")
     }
 
     buildTypes {
@@ -29,8 +28,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Update to your Hostinger production API URL before Play Store release
-            buildConfigField("String", "BASE_URL", "\"https://api.yourdomain.com/\"")
+            buildConfigField("String", "BASE_URL", "\"https://occasions.samarpya.tech/\"")
         }
         debug {
             isMinifyEnabled = false
