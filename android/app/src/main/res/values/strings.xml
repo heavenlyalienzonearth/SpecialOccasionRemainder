@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Special Occasion Reminder</string>
+    <string name="login_quote">"Every birthday, anniversary, and milestone deserves to be remembered and celebrated."</string>
+    <string name="register_title">Create Account</string>
+    <string name="forgot_password_title">Reset Password</string>
+    <string name="email_hint">Email</string>
+    <string name="password_hint">Password</string>
+    <string name="name_hint">Full Name</string>
+    <string name="login_button">Login</string>
+    <string name="register_button">Register</string>
+    <string name="forgot_password_link">Forgot Password?</string>
+    <string name="create_account_link">Don\'t have an account? Register</string>
+    <string name="send_recovery_button">Send Recovery Email</string>
+    <string name="event_form_title">Add Special Occasion</string>
+    <string name="event_title_hint">Occasion Title (e.g., Mom\'s Birthday)</string>
+    <string name="event_message_hint">Message / Description</string>
+    <string name="save_button">Save</string>
+    <string name="reset_button">Reset</string>
+    <string name="logout_button">Logout</string>
+    <string name="saved_occasions_title">Saved Occasions</string>
+</resources>

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="800dp"
+    android:viewportWidth="360"
+    android:viewportHeight="800">
+
+    <!-- Warm pastel birthday/celebration gradient background -->
+    <path android:pathData="M0,0 H360 V800 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:angle="135"
+                android:endColor="#FFF0F5"
+                android:centerColor="#FFF8EE"
+                android:startColor="#FFEAF2"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- Soft pink balloon (top-left) -->
+    <path
+        android:fillColor="#33FF6B8B"
+        android:pathData="M54,95 C54,70 72,52 90,52 C108,52 126,70 126,95 C126,120 106,142 90,145 C74,142 54,120 54,95 Z" />
+    <path
+        android:pathData="M90,145 Q84,175 94,205"
+        android:strokeColor="#33FF6B8B"
+        android:strokeWidth="2" />
+
+    <!-- Soft gold/peach balloon (top-right) -->
+    <path
+        android:fillColor="#38FFB347"
+        android:pathData="M258,72 C258,50 274,34 290,34 C306,34 322,50 322,72 C322,94 304,114 290,117 C276,114 258,94 258,72 Z" />
+    <path
+        android:pathData="M290,117 Q296,145 286,172"
+        android:strokeColor="#38FFB347"
+        android:strokeWidth="2" />
+
+    <!-- Soft lavender balloon (mid-right) -->
+    <path
+        android:fillColor="#2E9D7BFF"
+        android:pathData="M286,315 C286,294 301,278 316,278 C331,278 346,294 346,315 C346,336 330,355 316,358 C302,355 286,336 286,315 Z" />
+    <path
+        android:pathData="M316,358 Q310,382 320,408"
+        android:strokeColor="#2E9D7BFF"
+        android:strokeWidth="2" />
+
+    <!-- Subtle flower motif (mid-left) -->
+    <path
+        android:fillColor="#2EFF85A1"
+        android:pathData="M48,430 C38,415 58,405 58,425 C68,405 88,415 78,430 C95,435 88,455 72,447 C78,465 58,470 58,452 C48,470 30,460 42,445 C25,442 32,425 48,430 Z" />
+    <path
+        android:fillColor="#40FFD166"
+        android:pathData="M58,438 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+
+    <!-- Subtle birthday cake silhouette (bottom-right) -->
+    <path
+        android:fillColor="#24FF6B8B"
+        android:pathData="M240,700 H330 V740 H240 Z" />
+    <path
+        android:fillColor="#2EFFB347"
+        android:pathData="M255,672 H315 V700 H255 Z" />
+    <path
+        android:fillColor="#389D7BFF"
+        android:pathData="M282,650 H288 V672 H282 Z" />
+    <path
+        android:fillColor="#4DFF9F1C"
+        android:pathData="M285,638 C289,643 289,649 285,650 C281,649 281,643 285,638 Z" />
+
+    <!-- Subtle flower motif (bottom-left) -->
+    <path
+        android:fillColor="#2A72EFDD"
+        android:pathData="M52,690 C42,675 62,665 62,685 C72,665 92,675 82,690 C99,695 92,715 76,707 C82,725 62,730 62,712 C52,730 34,720 46,705 C29,702 36,685 52,690 Z" />
+    <path
+        android:fillColor="#40FFD166"
+        android:pathData="M62,698 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0" />
+
+    <!-- Confetti dots -->
+    <path
+        android:fillColor="#40FF6B8B"
+        android:pathData="M175,110 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path
+        android:fillColor="#40FFB347"
+        android:pathData="M210,235 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+    <path
+        android:fillColor="#409D7BFF"
+        android:pathData="M135,555 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path
+        android:fillColor="#4072EFDD"
+        android:pathData="M195,620 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+</vector>
