@@ -57,6 +57,34 @@ class SessionManager @Inject constructor(
 
     private fun hiddenEventsKey(): String = "hidden_events_${getUserId()}"
 
+    fun getTrackingIntervalMinutes(): Int =
+        prefs.getInt(KEY_TRACKING_INTERVAL_MIN, DEFAULT_TRACKING_INTERVAL_MINUTES).coerceAtLeast(1)
+
+    fun setTrackingIntervalMinutes(minutes: Int) {
+        prefs.edit().putInt(KEY_TRACKING_INTERVAL_MIN, minutes.coerceAtLeast(1)).apply()
+    }
+
+    fun isTrackingEnabled(): Boolean = prefs.getBoolean(KEY_TRACKING_ENABLED, true)
+
+    fun setTrackingEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TRACKING_ENABLED, enabled).apply()
+    }
+
+    fun getLastSentCoordinates(): Pair<Double, Double>? {
+        val latStr = prefs.getString("${KEY_LAST_LAT}_${getUserId()}", null)
+        val lngStr = prefs.getString("${KEY_LAST_LNG}_${getUserId()}", null)
+        val lat = latStr?.toDoubleOrNull() ?: return null
+        val lng = lngStr?.toDoubleOrNull() ?: return null
+        return lat to lng
+    }
+
+    fun saveLastSentCoordinates(latitude: Double, longitude: Double) {
+        prefs.edit()
+            .putString("${KEY_LAST_LAT}_${getUserId()}", latitude.toString())
+            .putString("${KEY_LAST_LNG}_${getUserId()}", longitude.toString())
+            .apply()
+    }
+
     fun clearSession() {
         prefs.edit().clear().apply()
     }
@@ -66,5 +94,10 @@ class SessionManager @Inject constructor(
         const val KEY_USER_ID = "user_id"
         const val KEY_USER_NAME = "user_name"
         const val KEY_USER_EMAIL = "user_email"
+        const val KEY_TRACKING_INTERVAL_MIN = "tracking_interval_min"
+        const val KEY_TRACKING_ENABLED = "tracking_enabled"
+        const val KEY_LAST_LAT = "last_lat"
+        const val KEY_LAST_LNG = "last_lng"
+        const val DEFAULT_TRACKING_INTERVAL_MINUTES = 2
     }
 }

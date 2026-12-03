@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import com.specialoccasion.reminder.data.local.entity.EventEntity
+import com.specialoccasion.reminder.data.local.entity.LocationEntity
 import com.specialoccasion.reminder.data.local.entity.UserEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -35,11 +36,26 @@ interface AppDao {
 
     @Query("DELETE FROM events")
     suspend fun clearAllEvents()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLocations(locations: List<LocationEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLocation(location: LocationEntity)
+
+    @Query("SELECT * FROM user_locations WHERE userId = :userId AND recordedDate = :date ORDER BY recordedAt ASC")
+    fun observeLocationsByDate(userId: Int, date: String): Flow<List<LocationEntity>>
+
+    @Query("DELETE FROM user_locations WHERE userId = :userId AND recordedDate = :date")
+    suspend fun clearLocationsByDate(userId: Int, date: String)
+
+    @Query("DELETE FROM user_locations")
+    suspend fun clearAllLocations()
 }
 
 @Database(
-    entities = [UserEntity::class, EventEntity::class],
-    version = 2,
+    entities = [UserEntity::class, EventEntity::class, LocationEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -4,6 +4,9 @@ import com.specialoccasion.reminder.data.remote.dto.EventCreateRequest
 import com.specialoccasion.reminder.data.remote.dto.EventDto
 import com.specialoccasion.reminder.data.remote.dto.ForgotPasswordRequest
 import com.specialoccasion.reminder.data.remote.dto.ForgotPasswordResponse
+import com.specialoccasion.reminder.data.remote.dto.LocationCreateRequest
+import com.specialoccasion.reminder.data.remote.dto.LocationCreateResponse
+import com.specialoccasion.reminder.data.remote.dto.LocationDto
 import com.specialoccasion.reminder.data.remote.dto.LoginRequest
 import com.specialoccasion.reminder.data.remote.dto.RegisterRequest
 import com.specialoccasion.reminder.data.remote.dto.TokenResponse
@@ -14,6 +17,7 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface ApiService {
     @POST("register")
@@ -36,4 +40,10 @@ interface ApiService {
         @Path("event_id") eventId: Int,
         @Body request: EventCreateRequest
     ): Response<EventDto>
+
+    @POST("locations")
+    suspend fun recordLocation(@Body request: LocationCreateRequest): Response<LocationCreateResponse>
+
+    @GET("locations")
+    suspend fun getLocations(@Query("date") date: String? = null): Response<List<LocationDto>>
 }

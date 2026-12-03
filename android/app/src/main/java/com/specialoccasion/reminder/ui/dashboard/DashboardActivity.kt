@@ -26,9 +26,11 @@ import androidx.recyclerview.widget.GridLayoutManager
 import com.specialoccasion.reminder.databinding.ActivityDashboardBinding
 import com.specialoccasion.reminder.databinding.DialogUpcomingReminderBinding
 import com.specialoccasion.reminder.databinding.DialogWishPreviewBinding
+import com.specialoccasion.reminder.location.LocationTrackingService
 import com.specialoccasion.reminder.notifications.ReminderNotificationHelper
 import com.specialoccasion.reminder.notifications.ReminderWorker
 import com.specialoccasion.reminder.ui.auth.LoginActivity
+import com.specialoccasion.reminder.ui.locations.LocationsActivity
 import com.specialoccasion.reminder.utils.WishCardGenerator
 import dagger.hilt.android.AndroidEntryPoint
 import java.text.SimpleDateFormat
@@ -71,6 +73,15 @@ class DashboardActivity : AppCompatActivity() {
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
 
+    private val requestLocationPermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            if (granted) {
+                LocationTrackingService.start(this)
+            }
+        }
+
     private val categories = listOf(
         "Birthday",
         "Anniversary",
@@ -96,6 +107,7 @@ class DashboardActivity : AppCompatActivity() {
         setupGrid()
         observeViewModel()
         requestNotificationsIfNeeded()
+        requestLocationTrackingIfNeeded()
         ReminderWorker.scheduleEveryFourHours(this)
 
         viewModel.refreshEvents()
@@ -122,10 +134,15 @@ class DashboardActivity : AppCompatActivity() {
         binding.tvDateTimeHeader.text = "${dayFormat.format(now)}, ${dateFormat.format(now)} • ${timeFormat.format(now)}"
 
         binding.btnLogout.setOnClickListener {
+            LocationTrackingService.stop(this)
             viewModel.logout {
                 startActivity(Intent(this, LoginActivity::class.java))
                 finish()
             }
+        }
+
+        binding.btnLocations.setOnClickListener {
+            startActivity(Intent(this, LocationsActivity::class.java))
         }
     }
 
@@ -319,6 +336,28 @@ class DashboardActivity : AppCompatActivity() {
             PackageManager.PERMISSION_GRANTED
         ) {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun requestLocationTrackingIfNeeded() {
+        val hasFine = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasFine || hasCoarse) {
+            LocationTrackingService.start(this)
+        } else {
+            requestLocationPermissions.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
         }
     }
 

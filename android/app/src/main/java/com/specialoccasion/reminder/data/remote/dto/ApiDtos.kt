@@ -52,3 +52,27 @@ data class EventDto(
     @SerializedName("photo_base64") val photoBase64: String? = null,
     @SerializedName("created_at") val createdAt: String
 )
+
+data class LocationCreateRequest(
+    val latitude: Double,
+    val longitude: Double,
+    @SerializedName("place_name") val placeName: String,
+    @SerializedName("recorded_at") val recordedAt: String? = null
+)
+
+data class LocationDto(
+    val id: Int,
+    @SerializedName("user_id") val userId: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val coordinates: String,
+    @SerializedName("place_name") val placeName: String,
+    @SerializedName("recorded_at") val recordedAt: String,
+    @SerializedName("recorded_date") val recordedDate: String
+)
+
+data class LocationCreateResponse(
+    val inserted: Boolean,
+    val detail: String,
+    val location: LocationDto
+)

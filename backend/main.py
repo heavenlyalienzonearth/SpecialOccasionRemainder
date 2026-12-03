@@ -1,9 +1,13 @@
 from contextlib import asynccontextmanager
-from typing import List
+from datetime import date, datetime, timezone
+import threading
+import time
+from typing import Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, inspect, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import auth
@@ -162,3 +166,93 @@ def update_event(
     db.commit()
     db.refresh(event)
     return event
+
+
+_location_locks_guard = threading.Lock()
+_user_location_locks: Dict[int, threading.Lock] = {}
+
+
+def _get_user_location_lock(user_id: int) -> threading.Lock:
+    """Return a per-user lock so different users never block each other."""
+    with _location_locks_guard:
+        if user_id not in _user_location_locks:
+            _user_location_locks[user_id] = threading.Lock()
+        return _user_location_locks[user_id]
+
+
+@app.post("/locations", response_model=schemas.LocationCreateResponse, tags=["Locations"])
+def record_location(
+    payload: schemas.LocationCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    """
+    Record a user's coordinates, timestamp, and resolved place name.
+    Skips insertion if coordinates match the user's previous record (static user).
+    Uses per-user locking and short transactions to prevent multi-user deadlocks.
+    """
+    rounded_lat = round(payload.latitude, 5)
+    rounded_lng = round(payload.longitude, 5)
+    coord_str = f"{rounded_lat:.5f}, {rounded_lng:.5f}"
+    recorded_dt = payload.recorded_at or datetime.now(timezone.utc)
+    if recorded_dt.tzinfo is not None:
+        recorded_dt = recorded_dt.astimezone(timezone.utc).replace(tzinfo=None)
+    recorded_d = recorded_dt.date()
+
+    user_lock = _get_user_location_lock(current_user.id)
+    with user_lock:
+        for attempt in range(2):
+            try:
+                last_loc = (
+                    db.query(models.UserLocation)
+                    .filter(models.UserLocation.user_id == current_user.id)
+                    .order_by(models.UserLocation.recorded_at.desc(), models.UserLocation.id.desc())
+                    .first()
+                )
+                if (
+                    last_loc is not None
+                    and round(last_loc.latitude, 5) == rounded_lat
+                    and round(last_loc.longitude, 5) == rounded_lng
+                ):
+                    return schemas.LocationCreateResponse(
+                        inserted=False,
+                        detail="Static location; duplicate skipped.",
+                        location=last_loc,
+                    )
+
+                new_loc = models.UserLocation(
+                    user_id=current_user.id,
+                    latitude=rounded_lat,
+                    longitude=rounded_lng,
+                    coordinates=coord_str,
+                    place_name=payload.place_name.strip(),
+                    recorded_at=recorded_dt,
+                    recorded_date=recorded_d,
+                )
+                db.add(new_loc)
+                db.commit()
+                db.refresh(new_loc)
+                return schemas.LocationCreateResponse(
+                    inserted=True,
+                    detail="Location recorded.",
+                    location=new_loc,
+                )
+            except OperationalError as exc:
+                db.rollback()
+                if attempt == 0 and ("deadlock" in str(exc).lower() or "1205" in str(exc)):
+                    time.sleep(0.05)
+                    continue
+                raise
+
+
+@app.get("/locations", response_model=List[schemas.LocationOut], tags=["Locations"])
+def get_locations(
+    visit_date: Optional[date] = Query(default=None, alias="date"),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    """Retrieve visited locations for the logged-in user, optionally filtered by date."""
+    query = db.query(models.UserLocation).filter(models.UserLocation.user_id == current_user.id)
+    if visit_date is not None:
+        query = query.filter(models.UserLocation.recorded_date == visit_date)
+    return query.order_by(models.UserLocation.recorded_at.asc(), models.UserLocation.id.asc()).all()

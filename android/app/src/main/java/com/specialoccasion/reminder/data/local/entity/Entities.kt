@@ -20,3 +20,15 @@ data class EventEntity(
     val category: String,
     val photoBase64: String? = null
 )
+
+@Entity(tableName = "user_locations")
+data class LocationEntity(
+    @PrimaryKey val id: Int,
+    val userId: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val coordinates: String,
+    val placeName: String,
+    val recordedAt: String,
+    val recordedDate: String
+)

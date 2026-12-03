@@ -3,17 +3,23 @@ package com.specialoccasion.reminder.data.repository
 import com.specialoccasion.reminder.data.local.AppDao
 import com.specialoccasion.reminder.data.local.SessionManager
 import com.specialoccasion.reminder.data.local.entity.EventEntity
+import com.specialoccasion.reminder.data.local.entity.LocationEntity
 import com.specialoccasion.reminder.data.local.entity.UserEntity
 import com.specialoccasion.reminder.data.remote.ApiService
 import com.specialoccasion.reminder.data.remote.dto.EventCreateRequest
 import com.specialoccasion.reminder.data.remote.dto.ForgotPasswordRequest
+import com.specialoccasion.reminder.data.remote.dto.LocationCreateRequest
 import com.specialoccasion.reminder.data.remote.dto.LoginRequest
 import com.specialoccasion.reminder.data.remote.dto.RegisterRequest
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 import retrofit2.Response
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.roundToLong
 
 sealed class Resource<out T> {
     data class Success<T>(val data: T) : Resource<T>()
@@ -202,8 +208,102 @@ class OccasionRepository @Inject constructor(
 
     fun getHiddenEventIds(): Set<Int> = sessionManager.getHiddenEventIds()
 
+    fun observeLocationsForDate(date: String): Flow<List<LocationEntity>> {
+        return appDao.observeLocationsByDate(sessionManager.getUserId(), date)
+    }
+
+    fun getTrackingIntervalMinutes(): Int = sessionManager.getTrackingIntervalMinutes()
+
+    fun setTrackingIntervalMinutes(minutes: Int) = sessionManager.setTrackingIntervalMinutes(minutes)
+
+    fun isTrackingEnabled(): Boolean = sessionManager.isTrackingEnabled()
+
+    fun setTrackingEnabled(enabled: Boolean) = sessionManager.setTrackingEnabled(enabled)
+
+    suspend fun recordLocationIfMoved(
+        latitude: Double,
+        longitude: Double,
+        placeName: String
+    ): Resource<Boolean> {
+        if (!sessionManager.isLoggedIn()) return Resource.Success(false)
+
+        val roundedLat = (latitude * 100_000.0).roundToLong() / 100_000.0
+        val roundedLng = (longitude * 100_000.0).roundToLong() / 100_000.0
+        val lastCoords = sessionManager.getLastSentCoordinates()
+        if (lastCoords != null && lastCoords.first == roundedLat && lastCoords.second == roundedLng) {
+            return Resource.Success(false)
+        }
+
+        return try {
+            val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+            val response = apiService.recordLocation(
+                LocationCreateRequest(
+                    latitude = roundedLat,
+                    longitude = roundedLng,
+                    placeName = placeName,
+                    recordedAt = isoFormat.format(Date())
+                )
+            )
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                sessionManager.saveLastSentCoordinates(roundedLat, roundedLng)
+                if (body.inserted) {
+                    val loc = body.location
+                    appDao.insertLocation(
+                        LocationEntity(
+                            id = loc.id,
+                            userId = loc.userId,
+                            latitude = loc.latitude,
+                            longitude = loc.longitude,
+                            coordinates = loc.coordinates,
+                            placeName = loc.placeName,
+                            recordedAt = loc.recordedAt,
+                            recordedDate = loc.recordedDate
+                        )
+                    )
+                }
+                Resource.Success(body.inserted)
+            } else {
+                Resource.Error(parseError(response))
+            }
+        } catch (e: Exception) {
+            Resource.Error(e.localizedMessage ?: "Failed to record location")
+        }
+    }
+
+    suspend fun refreshLocationsForDate(date: String): Resource<Unit> {
+        return try {
+            val response = apiService.getLocations(date)
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                val userId = sessionManager.getUserId()
+                appDao.clearLocationsByDate(userId, date)
+                appDao.insertLocations(
+                    body.map {
+                        LocationEntity(
+                            id = it.id,
+                            userId = it.userId,
+                            latitude = it.latitude,
+                            longitude = it.longitude,
+                            coordinates = it.coordinates,
+                            placeName = it.placeName,
+                            recordedAt = it.recordedAt,
+                            recordedDate = it.recordedDate
+                        )
+                    }
+                )
+                Resource.Success(Unit)
+            } else {
+                Resource.Error(parseError(response))
+            }
+        } catch (e: Exception) {
+            Resource.Error(e.localizedMessage ?: "Failed to load locations")
+        }
+    }
+
     suspend fun logout() {
         appDao.clearAllEvents()
+        appDao.clearAllLocations()
         appDao.clearUsers()
         sessionManager.clearSession()
     }

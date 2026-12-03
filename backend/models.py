@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from database import Base
@@ -17,6 +17,7 @@ class User(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     events = relationship("Event", back_populates="owner", cascade="all, delete-orphan")
+    locations = relationship("UserLocation", back_populates="owner", cascade="all, delete-orphan")
 
 
 class Event(Base):
@@ -34,3 +35,24 @@ class Event(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     owner = relationship("User", back_populates="events")
+
+
+class UserLocation(Base):
+    """Tracked location coordinates, timestamp, and resolved place name per user."""
+
+    __tablename__ = "user_locations"
+    __table_args__ = (
+        Index("ix_user_locations_user_recorded_at", "user_id", "recorded_at"),
+        Index("ix_user_locations_user_recorded_date", "user_id", "recorded_date"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    latitude = Column(Float, nullable=False)
+    longitude = Column(Float, nullable=False)
+    coordinates = Column(String(64), nullable=False)
+    place_name = Column(String(255), nullable=False)
+    recorded_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    recorded_date = Column(Date, default=date.today, nullable=False)
+
+    owner = relationship("User", back_populates="locations")

@@ -56,3 +56,29 @@ class EventOut(BaseModel):
     category: str
     photo_base64: Optional[str] = None
     created_at: datetime
+
+
+class LocationCreate(BaseModel):
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    place_name: str = Field(..., min_length=1, max_length=255)
+    recorded_at: Optional[datetime] = None
+
+
+class LocationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    latitude: float
+    longitude: float
+    coordinates: str
+    place_name: str
+    recorded_at: datetime
+    recorded_date: date
+
+
+class LocationCreateResponse(BaseModel):
+    inserted: bool
+    detail: str
+    location: LocationOut
