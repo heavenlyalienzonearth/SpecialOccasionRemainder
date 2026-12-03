@@ -1,5 +1,6 @@
 package com.specialoccasion.reminder.location
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -12,6 +13,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Address
 import android.location.Geocoder
+import android.location.Location
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
@@ -19,7 +21,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.Granularity
 import com.google.android.gms.location.LocationCallback
@@ -117,29 +118,54 @@ class LocationTrackingService : Service() {
             .setMaxUpdateAgeMillis(15_000L)
             .build()
 
-        val currentReq = CurrentLocationRequest.Builder()
-            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
-            .setGranularity(Granularity.GRANULARITY_FINE)
-            .setMaxUpdateAgeMillis(0L) // Force a fresh GPS/Wi-Fi fix, never cached
-            .setDurationMillis(8_000L)
-            .build()
-
-        // Immediately capture a fresh, high-accuracy initial location even if the user is static
-        fusedLocationClient.getCurrentLocation(currentReq, null)
-            .addOnSuccessListener { currentLoc ->
-                if (currentLoc != null) {
-                    pushLocation(currentLoc.latitude, currentLoc.longitude)
-                } else {
-                    fusedLocationClient.lastLocation.addOnSuccessListener { lastLoc ->
-                        if (lastLoc != null) {
-                            pushLocation(lastLoc.latitude, lastLoc.longitude)
-                        }
-                    }
-                }
-            }
+        // Run a short high-accuracy burst to lock onto the most precise GPS/Wi-Fi fix (ignoring 500m+ cell-tower guesses)
+        captureBestInitialLocation()
 
         fusedLocationClient.removeLocationUpdates(locationCallback)
         fusedLocationClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+    }
+
+    private fun captureBestInitialLocation() {
+        val burstRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_500L)
+            .setMinUpdateIntervalMillis(1_000L)
+            .setGranularity(Granularity.GRANULARITY_FINE)
+            .setWaitForAccurateLocation(false)
+            .setMaxUpdateAgeMillis(0L)
+            .setMaxUpdates(5)
+            .setDurationMillis(8_000L)
+            .build()
+
+        var bestFix: Location? = null
+        var pushed = false
+
+        val burstCallback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val loc = result.lastLocation ?: return
+                val acc = if (loc.hasAccuracy()) loc.accuracy else Float.MAX_VALUE
+                Log.d("LocationTracking", "Burst fix: ${loc.latitude}, ${loc.longitude} (accuracy=${acc}m)")
+
+                if (bestFix == null || acc < (bestFix?.accuracy ?: Float.MAX_VALUE)) {
+                    bestFix = loc
+                }
+                if (!pushed && acc <= TARGET_ACCURACY_METERS) {
+                    pushed = true
+                    fusedLocationClient.removeLocationUpdates(this)
+                    pushLocation(loc.latitude, loc.longitude)
+                }
+            }
+        }
+
+        fusedLocationClient.requestLocationUpdates(burstRequest, burstCallback, Looper.getMainLooper())
+
+        // After 8.5s, push the best fix we got (rejecting >150m coarse cell-tower guesses)
+        android.os.Handler(Looper.getMainLooper()).postDelayed({
+            fusedLocationClient.removeLocationUpdates(burstCallback)
+            val chosen = bestFix
+            if (!pushed && chosen != null && (!chosen.hasAccuracy() || chosen.accuracy <= INITIAL_MAX_ACCURACY_METERS)) {
+                pushed = true
+                pushLocation(chosen.latitude, chosen.longitude)
+            }
+        }, 8_500L)
     }
 
     private fun pushLocation(latitude: Double, longitude: Double) {
@@ -153,12 +179,25 @@ class LocationTrackingService : Service() {
     private suspend fun resolvePlaceName(latitude: Double, longitude: Double): String {
         val fallback = String.format(Locale.US, "%.5f, %.5f", latitude, longitude)
 
-        // 1. Try OpenStreetMap Nominatim (zoom=18) for exact street/building/area names without Plus Codes
-        resolveViaNominatim(latitude, longitude)?.let { return it }
+        // 1. Prefer Google Geocoder's exact formatted address (strip any leading Plus Code)
+        resolveGoogleAddressLine(latitude, longitude)?.let { return it }
 
-        // 2. Fallback to Android Geocoder, stripping Plus Codes (e.g., 3JPV+4XR)
+        // 2. Fallback to OpenStreetMap Nominatim if Google Geocoder is unavailable
+        val nominatimParts = resolveViaNominatimParts(latitude, longitude)
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !isPlusCode(it) }
+            .distinctBy { it.lowercase(Locale.getDefault()) }
+
+        return if (nominatimParts.isNotEmpty()) {
+            nominatimParts.take(4).joinToString(", ")
+        } else {
+            fallback
+        }
+    }
+
+    private suspend fun resolveGoogleAddressLine(latitude: Double, longitude: Double): String? {
         val geocoder = Geocoder(this, Locale.getDefault())
-        if (!Geocoder.isPresent()) return fallback
+        if (!Geocoder.isPresent()) return null
 
         return try {
             val addresses: List<Address> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -171,8 +210,16 @@ class LocationTrackingService : Service() {
                 @Suppress("DEPRECATION")
                 geocoder.getFromLocation(latitude, longitude, 1).orEmpty()
             }
-            val addr = addresses.firstOrNull() ?: return fallback
+            val addr = addresses.firstOrNull() ?: return null
+            val rawLine = addr.getAddressLine(0)
+                ?.replace(PLUS_CODE_PREFIX_REGEX, "")
+                ?.trim()
+                ?.removeSuffix(", India")
+                ?.trim()
+            if (!rawLine.isNullOrBlank()) return rawLine
+
             val parts = listOfNotNull(
+                addr.premises?.takeIf { it.isNotBlank() && !isPlusCode(it) },
                 addr.featureName?.takeIf {
                     it.isNotBlank() &&
                         !isPlusCode(it) &&
@@ -182,21 +229,15 @@ class LocationTrackingService : Service() {
                 addr.thoroughfare?.takeIf { it.isNotBlank() && !isPlusCode(it) },
                 addr.subLocality?.takeIf { it.isNotBlank() && !isPlusCode(it) },
                 addr.locality?.takeIf { it.isNotBlank() },
-                addr.adminArea?.takeIf { it.isNotBlank() },
                 addr.postalCode?.takeIf { it.isNotBlank() }
             ).distinct()
-            if (parts.isNotEmpty()) {
-                parts.joinToString(", ")
-            } else {
-                val line = addr.getAddressLine(0)?.replace(PLUS_CODE_PREFIX_REGEX, "")?.trim()
-                if (!line.isNullOrBlank()) line else fallback
-            }
+            if (parts.isNotEmpty()) parts.joinToString(", ") else null
         } catch (_: Exception) {
-            fallback
+            null
         }
     }
 
-    private fun resolveViaNominatim(latitude: Double, longitude: Double): String? {
+    private fun resolveViaNominatimParts(latitude: Double, longitude: Double): List<String> {
         return try {
             val url = URL(
                 String.format(
@@ -212,27 +253,27 @@ class LocationTrackingService : Service() {
                 readTimeout = 4000
                 setRequestProperty("User-Agent", "SpecialOccasionReminder/1.0")
             }
-            if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return emptyList()
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
-            val addressObj = json.optJSONObject("address")
-            if (addressObj != null) {
-                val parts = listOfNotNull(
-                    json.optString("name").takeIf { it.isNotBlank() && !isPlusCode(it) },
-                    addressObj.optString("road").takeIf { it.isNotBlank() },
-                    addressObj.optString("neighbourhood").takeIf { it.isNotBlank() },
-                    addressObj.optString("suburb").takeIf { it.isNotBlank() },
-                    (addressObj.optString("city").takeIf { it.isNotBlank() }
-                        ?: addressObj.optString("town").takeIf { it.isNotBlank() }
-                        ?: addressObj.optString("village").takeIf { it.isNotBlank() }),
-                    addressObj.optString("state").takeIf { it.isNotBlank() },
-                    addressObj.optString("postcode").takeIf { it.isNotBlank() }
-                ).distinct()
-                if (parts.isNotEmpty()) return parts.joinToString(", ")
-            }
-            json.optString("display_name").takeIf { it.isNotBlank() }
+            val addressObj = json.optJSONObject("address") ?: return emptyList()
+
+            listOfNotNull(
+                json.optString("name").takeIf { it.isNotBlank() && !isPlusCode(it) },
+                addressObj.optString("building").takeIf { it.isNotBlank() },
+                addressObj.optString("amenity").takeIf { it.isNotBlank() },
+                addressObj.optString("office").takeIf { it.isNotBlank() },
+                addressObj.optString("residential").takeIf { it.isNotBlank() },
+                addressObj.optString("road").takeIf { it.isNotBlank() },
+                addressObj.optString("neighbourhood").takeIf { it.isNotBlank() },
+                addressObj.optString("suburb").takeIf { it.isNotBlank() },
+                (addressObj.optString("city").takeIf { it.isNotBlank() }
+                    ?: addressObj.optString("town").takeIf { it.isNotBlank() }
+                    ?: addressObj.optString("village").takeIf { it.isNotBlank() }),
+                addressObj.optString("postcode").takeIf { it.isNotBlank() }
+            )
         } catch (_: Exception) {
-            null
+            emptyList()
         }
     }
 
@@ -286,7 +327,9 @@ class LocationTrackingService : Service() {
     companion object {
         private const val CHANNEL_ID = "location_tracking_channel"
         private const val NOTIFICATION_ID = 3001
-        private const val MAX_ACCURACY_METERS = 50f
+        private const val TARGET_ACCURACY_METERS = 10f
+        private const val MAX_ACCURACY_METERS = 10f
+        private const val INITIAL_MAX_ACCURACY_METERS = 10f
         private val PLUS_CODE_REGEX = Regex("^[23456789CFGHJMPQRVWX]{4,8}\\+[23456789CFGHJMPQRVWX]{2,4}$", RegexOption.IGNORE_CASE)
         private val PLUS_CODE_PREFIX_REGEX = Regex("^[23456789CFGHJMPQRVWX]{4,8}\\+[23456789CFGHJMPQRVWX]{2,4}[,\\s]*", RegexOption.IGNORE_CASE)
         const val ACTION_START = "com.specialoccasion.reminder.action.START_TRACKING"
