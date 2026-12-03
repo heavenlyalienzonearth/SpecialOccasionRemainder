@@ -10,11 +10,13 @@ import com.specialoccasion.reminder.databinding.ItemLocationBinding
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-class LocationGridAdapter : ListAdapter<LocationEntity, LocationGridAdapter.LocationViewHolder>(DiffCallback) {
+class LocationGridAdapter(
+    private val onItemClick: (LocationEntity) -> Unit
+) : ListAdapter<LocationEntity, LocationGridAdapter.LocationViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LocationViewHolder {
         val binding = ItemLocationBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return LocationViewHolder(binding)
+        return LocationViewHolder(binding, onItemClick)
     }
 
     override fun onBindViewHolder(holder: LocationViewHolder, position: Int) {
@@ -22,12 +24,14 @@ class LocationGridAdapter : ListAdapter<LocationEntity, LocationGridAdapter.Loca
     }
 
     class LocationViewHolder(
-        private val binding: ItemLocationBinding
+        private val binding: ItemLocationBinding,
+        private val onItemClick: (LocationEntity) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(item: LocationEntity) {
             binding.tvPlaceName.text = item.placeName
             binding.tvVisitedTime.text = formatTime(item.recordedAt)
             binding.tvCoordinates.text = item.coordinates
+            binding.root.setOnClickListener { onItemClick(item) }
         }
 
         private fun formatTime(isoDateTime: String): String {

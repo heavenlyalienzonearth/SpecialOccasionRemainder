@@ -1,14 +1,24 @@
 package com.specialoccasion.reminder.ui.locations
 
+import android.Manifest
 import android.app.DatePickerDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
+import com.specialoccasion.reminder.data.local.entity.LocationEntity
 import com.specialoccasion.reminder.databinding.ActivityLocationsBinding
+import com.specialoccasion.reminder.databinding.DialogLocationDetailsBinding
 import com.specialoccasion.reminder.location.LocationTrackingService
 import dagger.hilt.android.AndroidEntryPoint
 import java.text.SimpleDateFormat
@@ -20,8 +30,19 @@ class LocationsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLocationsBinding
     private val viewModel: LocationsViewModel by viewModels()
-    private val adapter = LocationGridAdapter()
+    private val adapter = LocationGridAdapter { location ->
+        showLocationDetailsPopup(location)
+    }
     private val selectedCal = Calendar.getInstance()
+
+    private val requestLocationPermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            if (granted && viewModel.isTrackingEnabled()) {
+                LocationTrackingService.start(this)
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,13 +50,42 @@ class LocationsActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.btnBack.setOnClickListener { finish() }
+        binding.btnRefreshLocations.setOnClickListener {
+            ensureLocationPermissionAndStart()
+            updateSelectedDate()
+        }
 
         binding.rvLocations.layoutManager = GridLayoutManager(this, 2)
         binding.rvLocations.adapter = adapter
 
         setupControls()
         observeViewModel()
+        ensureLocationPermissionAndStart()
         updateSelectedDate()
+    }
+
+    private fun ensureLocationPermissionAndStart() {
+        val hasFine = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasFine || hasCoarse) {
+            if (viewModel.isTrackingEnabled()) {
+                LocationTrackingService.start(this)
+            }
+        } else {
+            requestLocationPermissions.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
     }
 
     private fun setupControls() {
@@ -109,5 +159,46 @@ class LocationsActivity : AppCompatActivity() {
                 viewModel.clearError()
             }
         }
+    }
+
+    private fun showLocationDetailsPopup(location: LocationEntity) {
+        val popupBinding = DialogLocationDetailsBinding.inflate(layoutInflater)
+        popupBinding.tvPopupPlaceName.text = location.placeName
+        popupBinding.tvPopupDateTime.text = "Visited: ${formatDisplayDateTime(location.recordedAt)}"
+        popupBinding.tvPopupCoordinates.text =
+            "Coordinates: ${location.coordinates}\nLatitude: ${location.latitude}\nLongitude: ${location.longitude}"
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(popupBinding.root)
+            .setCancelable(true)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        popupBinding.btnCloseLocationPopup.setOnClickListener {
+            dialog.dismiss()
+        }
+
+        popupBinding.btnOpenInMaps.setOnClickListener {
+            val label = Uri.encode(location.placeName)
+            val geoUri = Uri.parse("geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}($label)")
+            val mapIntent = Intent(Intent.ACTION_VIEW, geoUri)
+            if (mapIntent.resolveActivity(packageManager) != null) {
+                startActivity(mapIntent)
+            } else {
+                val webUri = Uri.parse("https://maps.google.com/?q=${location.latitude},${location.longitude}")
+                startActivity(Intent(Intent.ACTION_VIEW, webUri))
+            }
+        }
+
+        dialog.show()
+    }
+
+    private fun formatDisplayDateTime(isoDateTime: String): String {
+        val cleaned = isoDateTime.substringBefore(".").substringBefore("Z")
+        val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+        val formatter = SimpleDateFormat("EEE, MMM dd, yyyy • HH:mm a", Locale.getDefault())
+        return runCatching {
+            parser.parse(cleaned)?.let { formatter.format(it) }
+        }.getOrNull() ?: isoDateTime
     }
 }

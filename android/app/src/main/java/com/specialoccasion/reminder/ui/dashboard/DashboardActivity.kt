@@ -71,7 +71,9 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private val requestNotificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+            requestLocationTrackingIfNeeded()
+        }
 
     private val requestLocationPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -79,6 +81,12 @@ class DashboardActivity : AppCompatActivity() {
                 grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
             if (granted) {
                 LocationTrackingService.start(this)
+            } else {
+                Toast.makeText(
+                    this,
+                    "Location permission is required to track visited places.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
 
@@ -106,8 +114,7 @@ class DashboardActivity : AppCompatActivity() {
         setupForm()
         setupGrid()
         observeViewModel()
-        requestNotificationsIfNeeded()
-        requestLocationTrackingIfNeeded()
+        requestNotificationsThenLocation()
         ReminderWorker.scheduleEveryFourHours(this)
 
         viewModel.refreshEvents()
@@ -330,12 +337,14 @@ class DashboardActivity : AppCompatActivity() {
         }
     }
 
-    private fun requestNotificationsIfNeeded() {
+    private fun requestNotificationsThenLocation() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            requestLocationTrackingIfNeeded()
         }
     }
 
